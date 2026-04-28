@@ -1,0 +1,65 @@
+# ============================================================
+#  docker-compose.yml — NanoVLM on Jetson AGX Orin (L4T R35.x)
+#
+#  Usage:
+#    docker compose up --build          # interactive generate
+#    docker compose run nanovlm bash   # shell into container
+#    docker compose run nanovlm \
+#      python3 train.py                 # start a training run
+#
+#  Prerequisites on the host:
+#    - NVIDIA Container Runtime installed  (nvidia-docker2 or
+#      the containerd/docker plugin for Jetson)
+#    - /etc/docker/daemon.json has "default-runtime": "nvidia"
+#      OR you set DOCKER_DEFAULT_RUNTIME=nvidia
+# ============================================================
+version: "3.9"
+
+services:
+  nanovlm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nanovlm-jetson:r35
+
+    # ---- GPU access ----
+    runtime: nvidia                   # uses the NVIDIA Container Runtime
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+    # ---- project / cache volumes ----
+    volumes:
+      # live-edit the repo without rebuilding the image
+      - ./nanoVLM:/workspace/nanoVLM
+
+      # persistent HuggingFace model & dataset cache
+      - hf_cache:/data/hf_cache
+
+      # optional: mount an NVMe or USB SSD for datasets
+      # - /mnt/ssd/datasets:/data/datasets
+
+    working_dir: /workspace/nanoVLM
+
+    # ---- keep stdin open for interactive sessions ----
+    stdin_open: true
+    tty: true
+
+    # ---- default command (override on CLI as shown above) ----
+    command: python3 generate.py
+
+    # ---- shared memory for DataLoader workers ----
+    shm_size: "4gb"
+
+    # ---- optional resource limits ----
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  hf_cache:
+    driver: local
